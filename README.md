@@ -60,25 +60,23 @@ No usa red, analítica, publicidad ni servicios de terceros.
 
 ## Compilar desde el código
 
-Necesitas JDK 17 y el SDK de Android (platform 35 y build-tools 35.0.0).
+La forma más fácil es abrir el proyecto en Android Studio (Ladybug o posterior) y usar **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
+
+También puedes compilar desde la terminal con JDK 17, Gradle 8.11.1 y el SDK de Android (platform 35 y build-tools 35.0.0):
 
 ```bash
-# Linux / macOS
-./gradlew assembleRelease
-
-# Windows
-gradlew.bat assembleRelease
+gradle assembleRelease
 ```
 
 El APK queda en `app/build/outputs/apk/release/app-release.apk`.
 
-También puedes abrir el proyecto en Android Studio (Ladybug o posterior) y usar **Build → Build App Bundle(s) / APK(s) → Build APK(s)**.
-
 Pruebas unitarias de formatos, conversión y vencimientos:
 
 ```bash
-./gradlew testDebugUnitTest
+gradle testDebugUnitTest
 ```
+
+**Publicación automática:** el flujo de GitHub Actions (`.github/workflows/android-release.yml`) compila el APK, corre las pruebas y lo publica en el release `v1.0.0` en cada push a `main`.
 
 ## Estructura
 
