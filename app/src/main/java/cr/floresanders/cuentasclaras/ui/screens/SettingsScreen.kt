@@ -174,7 +174,7 @@ fun SettingsScreen(
                 subtitle = "Todo se guarda automáticamente en este teléfono. La app no pide cuenta, no se conecta a internet y no envía datos a ningún lado."
             ) {
                 Text(
-                    text = "Cuentas Claras · Versión 1.0.0",
+                    text = "Cuentas Claras · Versión 1.1.0",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

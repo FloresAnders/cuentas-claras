@@ -45,23 +45,40 @@ jobs:
       - name: Compilar APK de release
         run: gradle assembleRelease --no-daemon --console=plain
 
-      - name: Renombrar APK
-        run: cp app/build/outputs/apk/release/app-release.apk CuentasClaras_1.0.0.apk
+      - name: Leer versión de la app
+        id: version
+        run: |
+          VERSION=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)
+          test -n "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Versión: $VERSION"
 
-      - name: Publicar APK en el release v1.0.0
+      - name: Renombrar APK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cp app/build/outputs/apk/release/app-release.apk "CuentasClaras_${VERSION}.apk"
+
+      - name: Publicar APK en el release v${{ steps.version.outputs.version }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          NEW_SHA=$(sha256sum CuentasClaras_1.0.0.apk | cut -d' ' -f1)
+          TAG="v${VERSION}"
+          APK="CuentasClaras_${VERSION}.apk"
+          NEW_SHA=$(sha256sum "$APK" | cut -d' ' -f1)
           echo "SHA-256 del APK compilado: $NEW_SHA"
-          gh release upload v1.0.0 CuentasClaras_1.0.0.apk --clobber --repo "$GITHUB_REPOSITORY"
-          gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" --json body -q .body > cuerpo.md
-          sed -i -E "s/[0-9a-f]{64}/$NEW_SHA/g" cuerpo.md
-          gh release edit v1.0.0 --repo "$GITHUB_REPOSITORY" --notes-file cuerpo.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body > cuerpo.md
+            sed -i -E "s/[0-9a-f]{64}/$NEW_SHA/g" cuerpo.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file cuerpo.md
+          else
+            echo "::notice::No existe el release $TAG. El APK no se publica todavía."
+          fi
 
       - name: Guardar APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: CuentasClaras-1.0.0-apk
-          path: CuentasClaras_1.0.0.apk
+          name: CuentasClaras-${{ steps.version.outputs.version }}-apk
+          path: CuentasClaras_${{ steps.version.outputs.version }}.apk
