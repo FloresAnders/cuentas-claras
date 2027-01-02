@@ -1,5 +1,6 @@
 package cr.floresanders.cuentasclaras.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -10,11 +11,14 @@ import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -34,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,6 +57,8 @@ import cr.floresanders.cuentasclaras.ui.screens.HomeScreen
 import cr.floresanders.cuentasclaras.ui.screens.PersonDetailScreen
 import cr.floresanders.cuentasclaras.ui.screens.PersonsScreen
 import cr.floresanders.cuentasclaras.ui.screens.SettingsScreen
+import cr.floresanders.cuentasclaras.ui.screens.SharedExpenseDetailScreen
+import cr.floresanders.cuentasclaras.ui.screens.SharedExpenseEditScreen
 import cr.floresanders.cuentasclaras.ui.theme.CuentasClarasTheme
 
 private object Routes {
@@ -62,11 +69,15 @@ private object Routes {
     const val DEBT_DETAIL = "detalle-deuda/{debtId}"
     const val DEBT_EDIT = "editar-deuda?debtId={debtId}&personId={personId}&type={type}"
     const val PERSON_DETAIL = "detalle-persona/{personId}"
+    const val EXPENSE_DETAIL = "gasto-compartido/{expenseId}"
+    const val EXPENSE_EDIT = "editar-gasto?expenseId={expenseId}"
 
     fun debtDetail(id: Long) = "detalle-deuda/$id"
     fun debtEdit(debtId: Long = -1L, personId: Long = -1L, type: String = "") =
         "editar-deuda?debtId=$debtId&personId=$personId&type=$type"
     fun personDetail(id: Long) = "detalle-persona/$id"
+    fun expenseDetail(id: Long) = "gasto-compartido/$id"
+    fun expenseEdit(expenseId: Long = -1L) = "editar-gasto?expenseId=$expenseId"
 }
 
 private data class TopDestination(
@@ -83,6 +94,8 @@ private val topDestinations = listOf(
     TopDestination(Routes.SETTINGS, "Ajustes", Icons.Rounded.Settings, Icons.Outlined.Settings)
 )
 
+private val fabShape = RoundedCornerShape(16.dp)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
@@ -92,6 +105,7 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
         val navController = rememberNavController()
         val snackbarHostState = remember { SnackbarHostState() }
         var showNewPerson by remember { mutableStateOf(false) }
+        var showAddMenu by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             vm.messages.collect { message ->
@@ -146,21 +160,48 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
             floatingActionButton = {
                 when (route) {
                     Routes.HOME, Routes.DEBTS -> {
-                        ExtendedFloatingActionButton(
-                            onClick = { navController.navigate(Routes.debtEdit()) },
-                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text("Nueva deuda") },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                        Box {
+                            ExtendedFloatingActionButton(
+                                onClick = { showAddMenu = true },
+                                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                text = { Text("Agregar") },
+                                shape = fabShape,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                            DropdownMenu(
+                                expanded = showAddMenu,
+                                onDismissRequest = { showAddMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Nueva deuda") },
+                                    onClick = {
+                                        showAddMenu = false
+                                        navController.navigate(Routes.debtEdit())
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.ReceiptLong, contentDescription = null)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Gasto compartido") },
+                                    onClick = {
+                                        showAddMenu = false
+                                        navController.navigate(Routes.expenseEdit())
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Groups, contentDescription = null)
+                                    }
+                                )
+                            }
+                        }
                     }
                     Routes.PERSONS -> {
                         ExtendedFloatingActionButton(
                             onClick = { showNewPerson = true },
                             icon = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
                             text = { Text("Nueva persona") },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = fabShape,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         )
@@ -171,7 +212,7 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
                             onClick = { navController.navigate(Routes.debtEdit(personId = personId)) },
                             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                             text = { Text("Nueva deuda") },
-                            shape = RoundedCornerShape(16.dp),
+                            shape = fabShape,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         )
@@ -189,6 +230,7 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
                         state = state,
                         onAddDebt = { navController.navigate(Routes.debtEdit()) },
                         onDebtClick = { id -> navController.navigate(Routes.debtDetail(id)) },
+                        onExpenseClick = { id -> navController.navigate(Routes.expenseDetail(id)) },
                         onSeeAllDebts = {
                             navController.navigate(Routes.DEBTS) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -202,7 +244,8 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
                 composable(Routes.DEBTS) {
                     DebtsScreen(
                         state = state,
-                        onDebtClick = { id -> navController.navigate(Routes.debtDetail(id)) }
+                        onDebtClick = { id -> navController.navigate(Routes.debtDetail(id)) },
+                        onExpenseClick = { id -> navController.navigate(Routes.expenseDetail(id)) }
                     )
                 }
 
@@ -228,15 +271,26 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
                 ) { entry ->
                     val debtId = entry.arguments?.getLong("debtId") ?: -1L
                     val record = state.debts.firstOrNull { it.debt.id == debtId }
+                    val expenseId = record?.debt?.sharedExpenseId
                     DebtDetailScreen(
                         record = record,
                         payments = state.paymentsByDebt[debtId].orEmpty(),
                         settings = state.settings,
+                        isShare = expenseId != null,
                         onBack = { navController.popBackStack() },
-                        onEdit = { navController.navigate(Routes.debtEdit(debtId = debtId)) },
+                        onEdit = {
+                            if (expenseId != null) {
+                                navController.navigate(Routes.expenseEdit(expenseId))
+                            } else {
+                                navController.navigate(Routes.debtEdit(debtId = debtId))
+                            }
+                        },
                         onDelete = {
                             if (record != null) vm.deleteDebt(record.debt)
                             navController.popBackStack()
+                        },
+                        onOpenExpense = {
+                            if (expenseId != null) navController.navigate(Routes.expenseDetail(expenseId))
                         },
                         onAddPayment = { amount, date, note ->
                             vm.addPayment(debtId, amount, date, note)
@@ -271,6 +325,50 @@ fun CuentasClarasRoot(vm: AppViewModel = viewModel()) {
                         onBack = { navController.popBackStack() },
                         onSave = { debt ->
                             vm.saveDebt(debt)
+                            navController.popBackStack()
+                        },
+                        onCreatePerson = { name, phone, note, onCreated ->
+                            vm.createPerson(name, phone, note, onCreated)
+                        }
+                    )
+                }
+
+                composable(
+                    route = Routes.EXPENSE_DETAIL,
+                    arguments = listOf(navArgument("expenseId") { type = NavType.LongType })
+                ) { entry ->
+                    val expenseId = entry.arguments?.getLong("expenseId") ?: -1L
+                    val expense = state.expenses.firstOrNull { it.id == expenseId }
+                    SharedExpenseDetailScreen(
+                        expense = expense,
+                        shares = state.debts.filter { it.debt.sharedExpenseId == expenseId },
+                        settings = state.settings,
+                        onBack = { navController.popBackStack() },
+                        onEdit = { navController.navigate(Routes.expenseEdit(expenseId)) },
+                        onDelete = {
+                            if (expense != null) vm.deleteSharedExpense(expense)
+                            navController.popBackStack()
+                        },
+                        onShareClick = { id -> navController.navigate(Routes.debtDetail(id)) },
+                        onMarkSharePaid = { record -> vm.markPaid(record) }
+                    )
+                }
+
+                composable(
+                    route = Routes.EXPENSE_EDIT,
+                    arguments = listOf(
+                        navArgument("expenseId") {
+                            type = NavType.LongType
+                            defaultValue = -1L
+                        }
+                    )
+                ) { entry ->
+                    SharedExpenseEditScreen(
+                        state = state,
+                        expenseId = entry.arguments?.getLong("expenseId") ?: -1L,
+                        onBack = { navController.popBackStack() },
+                        onSave = { expense, participantIds ->
+                            vm.saveSharedExpense(expense, participantIds)
                             navController.popBackStack()
                         },
                         onCreatePerson = { name, phone, note, onCreated ->
