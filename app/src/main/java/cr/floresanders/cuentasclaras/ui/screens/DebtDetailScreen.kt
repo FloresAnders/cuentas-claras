@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Button
@@ -80,9 +81,11 @@ fun DebtDetailScreen(
     record: DebtRecord?,
     payments: List<Payment>,
     settings: AppSettings,
+    isShare: Boolean,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onOpenExpense: () -> Unit,
     onAddPayment: (Long, Long, String) -> Unit,
     onDeletePayment: (Payment) -> Unit,
     onMarkPaid: () -> Unit
@@ -102,14 +105,19 @@ fun DebtDetailScreen(
             actions = {
                 if (record != null) {
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Editar deuda")
-                    }
-                    IconButton(onClick = { showDelete = true }) {
                         Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = "Eliminar deuda",
-                            tint = MaterialTheme.colorScheme.error
+                            Icons.Rounded.Edit,
+                            contentDescription = if (isShare) "Editar gasto compartido" else "Editar deuda"
                         )
+                    }
+                    if (!isShare) {
+                        IconButton(onClick = { showDelete = true }) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = "Eliminar deuda",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
             },
@@ -152,7 +160,8 @@ fun DebtDetailScreen(
                         pending = pending,
                         paid = paid,
                         info = info,
-                        settings = settings
+                        settings = settings,
+                        isShare = isShare
                     )
                 }
 
@@ -167,7 +176,10 @@ fun DebtDetailScreen(
                         ) {
                             Icon(Icons.Rounded.Payments, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Registrar abono", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (isShare) "Registrar pago de su parte" else "Registrar abono",
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                     item {
@@ -180,7 +192,10 @@ fun DebtDetailScreen(
                         ) {
                             Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Marcar como pagada", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (isShare) "Marcar parte como pagada" else "Marcar como pagada",
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 } else {
@@ -198,10 +213,30 @@ fun DebtDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null)
                                 Text(
-                                    text = "Deuda pagada. Si eliminas un abono, se reabre.",
+                                    text = if (isShare) {
+                                        "Parte pagada. Si eliminas un pago, se reabre."
+                                    } else {
+                                        "Deuda pagada. Si eliminas un abono, se reabre."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (isShare) {
+                    item {
+                        OutlinedButton(
+                            onClick = onOpenExpense,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                        ) {
+                            Icon(Icons.Rounded.Groups, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Ver gasto compartido", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -215,7 +250,7 @@ fun DebtDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Abonos",
+                            text = if (isShare) "Pagos recibidos" else "Abonos",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -237,7 +272,7 @@ fun DebtDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Aún no hay abonos para esta deuda.",
+                                text = if (isShare) "Aún no hay pagos de su parte." else "Aún no hay abonos para esta deuda.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(16.dp)
@@ -249,6 +284,7 @@ fun DebtDetailScreen(
                         PaymentRow(
                             payment = payment,
                             currency = debt.currency,
+                            isShare = isShare,
                             onDelete = { paymentToDelete = payment }
                         )
                     }
@@ -272,6 +308,7 @@ fun DebtDetailScreen(
     if (showPayment && record != null) {
         PaymentDialog(
             record = record,
+            isShare = isShare,
             onDismiss = { showPayment = false },
             onConfirm = { amount, date, note ->
                 showPayment = false
@@ -282,8 +319,8 @@ fun DebtDetailScreen(
 
     paymentToDelete?.let { payment ->
         ConfirmDialog(
-            title = "¿Eliminar abono?",
-            message = "Se eliminará el abono de ${Money.format(payment.amountCents, record?.debt?.currency ?: Currency.CRC)} del ${formatDate(payment.dateEpochDay)}.",
+            title = if (isShare) "¿Eliminar pago?" else "¿Eliminar abono?",
+            message = "Se eliminará ${if (isShare) "el pago" else "el abono"} de ${Money.format(payment.amountCents, record?.debt?.currency ?: Currency.CRC)} del ${formatDate(payment.dateEpochDay)}.",
             onConfirm = {
                 paymentToDelete = null
                 onDeletePayment(payment)
@@ -300,7 +337,8 @@ private fun DetailHeaderCard(
     pending: Long,
     paid: Boolean,
     info: cr.floresanders.cuentasclaras.data.DueInfo,
-    settings: AppSettings
+    settings: AppSettings,
+    isShare: Boolean
 ) {
     val debt = record.debt
     val accents = LocalAccents.current
@@ -346,6 +384,13 @@ private fun DetailHeaderCard(
                     container = typeContainer,
                     content = typeOnContainer
                 )
+                if (isShare) {
+                    Pill(
+                        text = "Gasto compartido",
+                        container = MaterialTheme.colorScheme.secondaryContainer,
+                        content = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
                 if (paid) {
                     Pill(
                         text = "Pagada",
@@ -367,7 +412,7 @@ private fun DetailHeaderCard(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = if (paid) "Monto total" else "Saldo pendiente",
+                text = if (paid) "Monto total" else if (isShare) "Su parte pendiente" else "Saldo pendiente",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -495,6 +540,7 @@ private fun InfoRow(icon: ImageVector, label: String, value: String) {
 private fun PaymentRow(
     payment: Payment,
     currency: Currency,
+    isShare: Boolean,
     onDelete: () -> Unit
 ) {
     Surface(
@@ -536,7 +582,11 @@ private fun PaymentRow(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = if (payment.note.isBlank()) "Abono" else payment.note,
+                    text = if (payment.note.isBlank()) {
+                        if (isShare) "Pago de su parte" else "Abono"
+                    } else {
+                        payment.note
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
