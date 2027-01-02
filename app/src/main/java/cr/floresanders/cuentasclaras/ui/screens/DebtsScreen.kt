@@ -37,11 +37,14 @@ import androidx.compose.ui.unit.dp
 import cr.floresanders.cuentasclaras.data.DebtRecord
 import cr.floresanders.cuentasclaras.data.DebtType
 import cr.floresanders.cuentasclaras.data.DueState
+import cr.floresanders.cuentasclaras.data.SharedExpense
 import cr.floresanders.cuentasclaras.ui.AppUiState
 import cr.floresanders.cuentasclaras.ui.components.DebtCard
 import cr.floresanders.cuentasclaras.ui.components.EmptyState
+import cr.floresanders.cuentasclaras.ui.components.SharedExpenseCard
 import cr.floresanders.cuentasclaras.util.Money
 import cr.floresanders.cuentasclaras.util.dueInfo
+import cr.floresanders.cuentasclaras.util.expenseSummary
 import java.time.LocalDate
 
 enum class DebtFilter(val label: String) {
@@ -53,6 +56,22 @@ enum class DebtFilter(val label: String) {
     PAID("Pagadas")
 }
 
+/** Una entrada del historial: una deuda normal o un gasto compartido con sus partes. */
+private sealed interface LedgerEntry {
+    val dateEpochDay: Long
+    val sortId: Long
+
+    data class DebtEntry(val record: DebtRecord) : LedgerEntry {
+        override val dateEpochDay: Long get() = record.debt.dateEpochDay
+        override val sortId: Long get() = record.debt.id
+    }
+
+    data class ExpenseEntry(val expense: SharedExpense, val shares: List<DebtRecord>) : LedgerEntry {
+        override val dateEpochDay: Long get() = expense.dateEpochDay
+        override val sortId: Long get() = expense.id
+    }
+}
+
 private fun matchesQuery(record: DebtRecord, query: String): Boolean {
     if (query.isBlank()) return true
     val debt = record.debt
@@ -60,6 +79,17 @@ private fun matchesQuery(record: DebtRecord, query: String): Boolean {
         debt.concept.contains(query, ignoreCase = true) ||
         debt.note.contains(query, ignoreCase = true) ||
         record.personPhone.contains(query, ignoreCase = true)
+}
+
+private fun matchesQuery(entry: LedgerEntry.ExpenseEntry, query: String): Boolean {
+    if (query.isBlank()) return true
+    val expense = entry.expense
+    return expense.concept.contains(query, ignoreCase = true) ||
+        expense.note.contains(query, ignoreCase = true) ||
+        entry.shares.any {
+            it.personName.contains(query, ignoreCase = true) ||
+                it.personPhone.contains(query, ignoreCase = true)
+        }
 }
 
 private fun matchesFilter(record: DebtRecord, filter: DebtFilter, today: Long): Boolean {
@@ -75,38 +105,75 @@ private fun matchesFilter(record: DebtRecord, filter: DebtFilter, today: Long): 
     }
 }
 
-private fun sortBucket(record: DebtRecord, today: Long): Int {
-    val pending = (record.debt.amountCents - record.paidCents).coerceAtLeast(0L)
-    if (pending == 0L) return 4
-    val due = record.debt.dueEpochDay ?: return 3
-    return when {
-        due < today -> 0
-        due - today <= 7L -> 1
-        else -> 2
+private fun matchesFilter(entry: LedgerEntry, filter: DebtFilter, today: Long): Boolean = when (entry) {
+    is LedgerEntry.DebtEntry -> matchesFilter(entry.record, filter, today)
+    is LedgerEntry.ExpenseEntry -> when (filter) {
+        DebtFilter.ALL, DebtFilter.OWED_TO_ME -> true
+        DebtFilter.PAID -> expenseSummary(entry.expense, entry.shares).fullyCollected
+        DebtFilter.I_OWE, DebtFilter.OVERDUE, DebtFilter.UPCOMING -> false
     }
+}
+
+private fun sortBucket(entry: LedgerEntry, today: Long): Int = when (entry) {
+    is LedgerEntry.DebtEntry -> {
+        val record = entry.record
+        val pending = (record.debt.amountCents - record.paidCents).coerceAtLeast(0L)
+        if (pending == 0L) {
+            4
+        } else {
+            val due = record.debt.dueEpochDay ?: return 3
+            when {
+                due < today -> 0
+                due - today <= 7L -> 1
+                else -> 2
+            }
+        }
+    }
+    is LedgerEntry.ExpenseEntry -> if (expenseSummary(entry.expense, entry.shares).fullyCollected) 4 else 3
+}
+
+private fun sortDue(entry: LedgerEntry): Long = when (entry) {
+    is LedgerEntry.DebtEntry -> {
+        val record = entry.record
+        val pending = (record.debt.amountCents - record.paidCents).coerceAtLeast(0L)
+        if (pending == 0L) Long.MAX_VALUE else record.debt.dueEpochDay ?: Long.MAX_VALUE
+    }
+    is LedgerEntry.ExpenseEntry -> Long.MAX_VALUE
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DebtsScreen(
     state: AppUiState,
-    onDebtClick: (Long) -> Unit
+    onDebtClick: (Long) -> Unit,
+    onExpenseClick: (Long) -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(DebtFilter.ALL) }
     val today = LocalDate.now().toEpochDay()
     val settings = state.settings
 
-    val visible = state.debts
-        .filter { matchesQuery(it, query.trim()) && matchesFilter(it, filter, today) }
+    val sharesByExpense = state.debts
+        .filter { it.debt.sharedExpenseId != null }
+        .groupBy { it.debt.sharedExpenseId }
+    val allEntries: List<LedgerEntry> =
+        state.debts.filter { it.debt.sharedExpenseId == null }.map { LedgerEntry.DebtEntry(it) } +
+            state.expenses.map { LedgerEntry.ExpenseEntry(it, sharesByExpense[it.id].orEmpty()) }
+
+    val visible = allEntries
+        .filter { entry ->
+            val text = query.trim()
+            val queryOk = when (entry) {
+                is LedgerEntry.DebtEntry -> matchesQuery(entry.record, text)
+                is LedgerEntry.ExpenseEntry -> matchesQuery(entry, text)
+            }
+            queryOk && matchesFilter(entry, filter, today)
+        }
         .sortedWith(
-            compareBy<DebtRecord> { sortBucket(it, today) }
-                .thenBy { record ->
-                    val pending = (record.debt.amountCents - record.paidCents).coerceAtLeast(0L)
-                    if (pending == 0L) Long.MAX_VALUE else record.debt.dueEpochDay ?: Long.MAX_VALUE
-                }
-                .thenByDescending { it.debt.dateEpochDay }
-                .thenByDescending { it.debt.id }
+            compareBy<LedgerEntry> { sortBucket(it, today) }
+                .thenBy { sortDue(it) }
+                .thenByDescending { it.dateEpochDay }
+                .thenByDescending { it.sortId }
         )
 
     Column(Modifier.fillMaxSize()) {
@@ -156,10 +223,10 @@ fun DebtsScreen(
                 }
             }
             Text(
-                text = if (state.debts.isEmpty()) {
+                text = if (allEntries.isEmpty()) {
                     "Sin deudas registradas"
                 } else {
-                    "${Money.plural(visible.size, "deuda", "deudas")} de ${state.debts.size}"
+                    "${Money.plural(visible.size, "registro", "registros")} de ${allEntries.size}"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -174,11 +241,11 @@ fun DebtsScreen(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                if (state.debts.isEmpty()) {
+                if (allEntries.isEmpty()) {
                     EmptyState(
                         icon = Icons.Rounded.ReceiptLong,
                         title = "Sin deudas registradas",
-                        message = "Toca «Nueva deuda» para registrar la primera."
+                        message = "Toca «Agregar» para registrar una deuda o un gasto compartido."
                     )
                 } else {
                     EmptyState(
@@ -196,13 +263,30 @@ fun DebtsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(visible, key = { it.debt.id }) { record ->
-                    DebtCard(
-                        record = record,
-                        mainCurrency = settings.mainCurrency,
-                        crcPerUsd = settings.crcPerUsd,
-                        onClick = { onDebtClick(record.debt.id) }
-                    )
+                items(
+                    items = visible,
+                    key = { entry ->
+                        when (entry) {
+                            is LedgerEntry.DebtEntry -> "d-${entry.record.debt.id}"
+                            is LedgerEntry.ExpenseEntry -> "e-${entry.expense.id}"
+                        }
+                    }
+                ) { entry ->
+                    when (entry) {
+                        is LedgerEntry.DebtEntry -> DebtCard(
+                            record = entry.record,
+                            mainCurrency = settings.mainCurrency,
+                            crcPerUsd = settings.crcPerUsd,
+                            onClick = { onDebtClick(entry.record.debt.id) }
+                        )
+                        is LedgerEntry.ExpenseEntry -> SharedExpenseCard(
+                            expense = entry.expense,
+                            shares = entry.shares,
+                            mainCurrency = settings.mainCurrency,
+                            crcPerUsd = settings.crcPerUsd,
+                            onClick = { onExpenseClick(entry.expense.id) }
+                        )
+                    }
                 }
             }
         }
