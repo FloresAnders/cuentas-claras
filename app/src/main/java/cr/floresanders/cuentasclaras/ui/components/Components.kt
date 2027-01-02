@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -47,11 +48,13 @@ import cr.floresanders.cuentasclaras.data.DebtRecord
 import cr.floresanders.cuentasclaras.data.DebtType
 import cr.floresanders.cuentasclaras.data.DueInfo
 import cr.floresanders.cuentasclaras.data.DueState
+import cr.floresanders.cuentasclaras.data.SharedExpense
 import cr.floresanders.cuentasclaras.ui.theme.LocalAccents
 import cr.floresanders.cuentasclaras.util.Money
 import cr.floresanders.cuentasclaras.util.convert
 import cr.floresanders.cuentasclaras.util.dueInfo
 import cr.floresanders.cuentasclaras.util.dueLabel
+import cr.floresanders.cuentasclaras.util.expenseSummary
 import cr.floresanders.cuentasclaras.util.formatDate
 import cr.floresanders.cuentasclaras.util.todayEpochDay
 
@@ -220,6 +223,13 @@ fun DebtCard(
                     container = typeContainer,
                     content = typeOnContainer
                 )
+                if (debt.sharedExpenseId != null) {
+                    Pill(
+                        text = "Compartido",
+                        container = MaterialTheme.colorScheme.secondaryContainer,
+                        content = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
                 if (paid) {
                     Pill(
                         text = "Pagada",
@@ -249,6 +259,140 @@ fun DebtCard(
                         .clip(RoundedCornerShape(3.dp)),
                     color = typeColor,
                     trackColor = typeContainer
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SharedExpenseCard(
+    expense: SharedExpense,
+    shares: List<DebtRecord>,
+    mainCurrency: Currency,
+    crcPerUsd: Double,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accents = LocalAccents.current
+    val summary = expenseSummary(expense, shares)
+    val done = summary.fullyCollected
+    val people = shares.size + 1
+
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Groups,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = expense.concept,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (shares.isEmpty()) "Pagado por mí" else "Pagado por mí · entre $people",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = Money.format(expense.amountCents, expense.currency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    if (done) {
+                        Text(
+                            text = "Todo cobrado",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = accents.positive,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    } else if (summary.collectedCents > 0L) {
+                        Text(
+                            text = "Falta ${Money.format(summary.pendingCents, expense.currency)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = accents.positive,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Pill(
+                    text = "Compartido",
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    content = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                if (done) {
+                    Pill(
+                        text = "Cobrado",
+                        container = accents.positiveContainer,
+                        content = accents.onPositiveContainer,
+                        icon = Icons.Rounded.CheckCircle
+                    )
+                } else {
+                    Pill(
+                        text = "Por cobrar ${Money.format(summary.pendingCents, expense.currency)}",
+                        container = accents.positiveContainer,
+                        content = accents.onPositiveContainer
+                    )
+                }
+                Pill(
+                    text = "Tu parte ${Money.format(summary.myShareCents, expense.currency)}",
+                    container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    content = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (expense.currency != mainCurrency && summary.pendingCents > 0L) {
+                    val converted = convert(summary.pendingCents, expense.currency, mainCurrency, crcPerUsd)
+                    Pill(
+                        text = "≈ ${Money.format(converted, mainCurrency)}",
+                        container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        content = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (summary.collectedCents > 0L && !done && summary.toCollectCents > 0L) {
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { (summary.collectedCents.toFloat() / summary.toCollectCents.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = accents.positive,
+                    trackColor = accents.positiveContainer
                 )
             }
         }
