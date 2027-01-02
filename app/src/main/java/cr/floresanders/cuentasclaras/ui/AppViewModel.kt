@@ -10,6 +10,7 @@ import cr.floresanders.cuentasclaras.data.Debt
 import cr.floresanders.cuentasclaras.data.DebtRecord
 import cr.floresanders.cuentasclaras.data.Payment
 import cr.floresanders.cuentasclaras.data.Person
+import cr.floresanders.cuentasclaras.data.SharedExpense
 import cr.floresanders.cuentasclaras.data.ThemeMode
 import cr.floresanders.cuentasclaras.util.pendingCents
 import cr.floresanders.cuentasclaras.util.todayEpochDay
@@ -26,6 +27,7 @@ data class AppUiState(
     val persons: List<Person> = emptyList(),
     val debts: List<DebtRecord> = emptyList(),
     val paymentsByDebt: Map<Long, List<Payment>> = emptyMap(),
+    val expenses: List<SharedExpense> = emptyList(),
     val settings: AppSettings = AppSettings()
 )
 
@@ -41,13 +43,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         repo.persons,
         repo.debts,
         repo.payments,
+        repo.sharedExpenses,
         repo.settings.settings
-    ) { persons, debts, payments, settings ->
+    ) { persons, debts, payments, expenses, settings ->
         AppUiState(
             isLoading = false,
             persons = persons,
             debts = debts,
             paymentsByDebt = payments.groupBy { it.debtId },
+            expenses = expenses,
             settings = settings
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppUiState())
@@ -98,6 +102,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun saveSharedExpense(expense: SharedExpense, participantIds: List<Long>) {
+        viewModelScope.launch {
+            repo.saveSharedExpense(expense, participantIds)
+            notify(if (expense.id == 0L) "Gasto compartido guardado" else "Gasto compartido actualizado")
+        }
+    }
+
+    fun deleteSharedExpense(expense: SharedExpense) {
+        viewModelScope.launch {
+            repo.deleteSharedExpense(expense)
+            notify("Gasto compartido eliminado")
+        }
+    }
+
     fun addPayment(debtId: Long, amountCents: Long, dateEpochDay: Long, note: String) {
         viewModelScope.launch {
             repo.addPayment(debtId, amountCents, dateEpochDay, note)
@@ -118,7 +136,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (remaining <= 0L) return
         viewModelScope.launch {
             repo.addPayment(record.debt.id, remaining, todayEpochDay(), "Liquidación")
-            notify("Deuda marcada como pagada")
+            notify(
+                if (record.debt.sharedExpenseId != null) "Parte marcada como pagada"
+                else "Deuda marcada como pagada"
+            )
         }
     }
 
