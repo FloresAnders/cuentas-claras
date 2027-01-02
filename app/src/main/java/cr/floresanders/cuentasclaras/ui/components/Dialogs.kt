@@ -115,6 +115,7 @@ fun PersonFormDialog(
 @Composable
 fun PaymentDialog(
     record: DebtRecord,
+    isShare: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (amountCents: Long, dateEpochDay: Long, note: String) -> Unit
 ) {
@@ -138,12 +139,15 @@ fun PaymentDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Text("Registrar abono", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = if (isShare) "Registrar pago de su parte" else "Registrar abono",
+                style = MaterialTheme.typography.titleLarge
+            )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "${record.personName} · Saldo pendiente: ${Money.format(pending, debt.currency)}",
+                    text = "${record.personName} · ${if (isShare) "Su parte pendiente" else "Saldo pendiente"}: ${Money.format(pending, debt.currency)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -195,7 +199,7 @@ fun PaymentDialog(
                     if (parsed != null && valid) onConfirm(parsed, date, note)
                 }
             ) {
-                Text("Abonar", fontWeight = FontWeight.SemiBold)
+                Text(if (isShare) "Registrar pago" else "Abonar", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
