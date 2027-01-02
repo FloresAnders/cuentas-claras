@@ -47,12 +47,14 @@ import cr.floresanders.cuentasclaras.data.Currency
 import cr.floresanders.cuentasclaras.data.DebtRecord
 import cr.floresanders.cuentasclaras.data.DebtType
 import cr.floresanders.cuentasclaras.data.DueState
+import cr.floresanders.cuentasclaras.data.SharedExpense
 import cr.floresanders.cuentasclaras.ui.AppUiState
 import cr.floresanders.cuentasclaras.ui.components.DebtCard
 import cr.floresanders.cuentasclaras.ui.components.DuePill
 import cr.floresanders.cuentasclaras.ui.components.EmptyState
 import cr.floresanders.cuentasclaras.ui.components.InitialAvatar
 import cr.floresanders.cuentasclaras.ui.components.SectionHeader
+import cr.floresanders.cuentasclaras.ui.components.SharedExpenseCard
 import cr.floresanders.cuentasclaras.ui.theme.LocalAccents
 import cr.floresanders.cuentasclaras.util.Money
 import cr.floresanders.cuentasclaras.util.convert
@@ -66,6 +68,7 @@ fun HomeScreen(
     state: AppUiState,
     onAddDebt: () -> Unit,
     onDebtClick: (Long) -> Unit,
+    onExpenseClick: (Long) -> Unit,
     onSeeAllDebts: () -> Unit
 ) {
     val settings = state.settings
@@ -103,10 +106,16 @@ fun HomeScreen(
         .sortedBy { it.debt.dueEpochDay ?: Long.MAX_VALUE }
         .take(3)
 
-    val recent = state.debts
+    val sharesByExpense = state.debts
+        .filter { it.debt.sharedExpenseId != null }
+        .groupBy { it.debt.sharedExpenseId }
+    val recent = (
+        state.debts.filter { it.debt.sharedExpenseId == null }.map { RecentEntry.Debt(it) } +
+            state.expenses.map { RecentEntry.Expense(it, sharesByExpense[it.id].orEmpty()) }
+        )
         .sortedWith(
-            compareByDescending<DebtRecord> { it.debt.dateEpochDay }
-                .thenByDescending { it.debt.id }
+            compareByDescending<RecentEntry> { it.dateEpochDay }
+                .thenByDescending { it.sortId }
         )
         .take(3)
 
@@ -146,12 +155,12 @@ fun HomeScreen(
                 }
             }
 
-            if (state.debts.isEmpty()) {
+            if (state.debts.isEmpty() && state.expenses.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Rounded.AccountBalanceWallet,
                         title = "Aún no hay deudas",
-                        message = "Registra lo que te deben o lo que debes. Todo queda guardado solo en este teléfono.",
+                        message = "Registra lo que te deben, lo que debes o un gasto compartido. Todo queda guardado solo en este teléfono.",
                         actionLabel = "Registrar primera deuda",
                         onAction = onAddDebt
                     )
@@ -175,13 +184,30 @@ fun HomeScreen(
                         onAction = onSeeAllDebts
                     )
                 }
-                items(recent, key = { "recent-${it.debt.id}" }) { record ->
-                    DebtCard(
-                        record = record,
-                        mainCurrency = main,
-                        crcPerUsd = rate,
-                        onClick = { onDebtClick(record.debt.id) }
-                    )
+                items(
+                    items = recent,
+                    key = { entry ->
+                        when (entry) {
+                            is RecentEntry.Debt -> "recent-d-${entry.record.debt.id}"
+                            is RecentEntry.Expense -> "recent-e-${entry.expense.id}"
+                        }
+                    }
+                ) { entry ->
+                    when (entry) {
+                        is RecentEntry.Debt -> DebtCard(
+                            record = entry.record,
+                            mainCurrency = main,
+                            crcPerUsd = rate,
+                            onClick = { onDebtClick(entry.record.debt.id) }
+                        )
+                        is RecentEntry.Expense -> SharedExpenseCard(
+                            expense = entry.expense,
+                            shares = entry.shares,
+                            mainCurrency = main,
+                            crcPerUsd = rate,
+                            onClick = { onExpenseClick(entry.expense.id) }
+                        )
+                    }
                 }
             }
 
@@ -197,6 +223,21 @@ fun HomeScreen(
                 )
             }
         }
+    }
+}
+
+private sealed interface RecentEntry {
+    val dateEpochDay: Long
+    val sortId: Long
+
+    data class Debt(val record: DebtRecord) : RecentEntry {
+        override val dateEpochDay: Long get() = record.debt.dateEpochDay
+        override val sortId: Long get() = record.debt.id
+    }
+
+    data class Expense(val expense: SharedExpense, val shares: List<DebtRecord>) : RecentEntry {
+        override val dateEpochDay: Long get() = expense.dateEpochDay
+        override val sortId: Long get() = expense.id
     }
 }
 
