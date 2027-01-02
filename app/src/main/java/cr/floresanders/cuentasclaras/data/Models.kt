@@ -27,6 +27,19 @@ data class Person(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+/** Gasto que pagué completo y luego reparto entre participantes. */
+@Entity(tableName = "shared_expenses")
+data class SharedExpense(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val concept: String,
+    val amountCents: Long,
+    val currency: Currency,
+    val dateEpochDay: Long,
+    val myShareCents: Long,
+    val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 @Entity(
     tableName = "debts",
     foreignKeys = [
@@ -37,7 +50,7 @@ data class Person(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("personId")]
+    indices = [Index("personId"), Index("sharedExpenseId")]
 )
 data class Debt(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -49,7 +62,9 @@ data class Debt(
     val dateEpochDay: Long,
     val dueEpochDay: Long? = null,
     val note: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Si no es nula, esta deuda es la parte de una persona en un gasto compartido. */
+    val sharedExpenseId: Long? = null
 )
 
 @Entity(

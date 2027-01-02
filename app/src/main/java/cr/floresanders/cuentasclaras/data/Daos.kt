@@ -33,6 +33,12 @@ interface DebtDao {
     )
     fun observeAll(): Flow<List<DebtRecord>>
 
+    @Query("SELECT * FROM debts WHERE sharedExpenseId = :expenseId")
+    suspend fun sharesOf(expenseId: Long): List<Debt>
+
+    @Query("DELETE FROM debts WHERE sharedExpenseId = :expenseId")
+    suspend fun deleteSharesOf(expenseId: Long)
+
     @Insert
     suspend fun insert(debt: Debt): Long
 
@@ -53,4 +59,19 @@ interface PaymentDao {
 
     @Delete
     suspend fun delete(payment: Payment)
+}
+
+@Dao
+interface SharedExpenseDao {
+    @Query("SELECT * FROM shared_expenses ORDER BY dateEpochDay DESC, id DESC")
+    fun observeAll(): Flow<List<SharedExpense>>
+
+    @Insert
+    suspend fun insert(expense: SharedExpense): Long
+
+    @Update
+    suspend fun update(expense: SharedExpense)
+
+    @Delete
+    suspend fun delete(expense: SharedExpense)
 }
