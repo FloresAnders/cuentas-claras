@@ -489,7 +489,7 @@ private fun ColumnScope.DebtForm(
 }
 
 @Composable
-private fun DateField(
+internal fun DateField(
     label: String,
     value: String,
     onClick: () -> Unit,
